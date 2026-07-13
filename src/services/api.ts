@@ -3,8 +3,9 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 // Fallback API URL
 const fallbackURL = "http://attendance.rhemazambia.com";
 
+
 const baseURL = process.env.EXPO_PUBLIC_API_URL || fallbackURL;
-// const baseURL = fallbackURL;
+
 /**
  * Normalize URL:
  * - Remove extra trailing slashes
@@ -20,6 +21,8 @@ const api = axios.create({
   headers: {
     Accept: "application/json",
     "Content-Type": "application/json",
+    "User-Agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
   },
 });
 
@@ -34,6 +37,11 @@ api.interceptors.request.use(
     }
 
     const fullUrl = `${config.baseURL ?? ""}${config.url ?? ""}`;
+
+    // Add browser-like headers to bypass Cloudflare challenges
+    if (!config.headers["Referer"]) {
+      config.headers["Referer"] = config.baseURL;
+    }
 
     console.log(`[API] ${config.method?.toUpperCase()} ${fullUrl}`);
 

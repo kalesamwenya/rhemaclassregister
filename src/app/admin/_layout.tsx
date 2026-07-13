@@ -1,66 +1,38 @@
 import { Tabs } from "expo-router";
-import { BarChart, Bell, Calendar, Settings, Users } from "lucide-react-native";
+import { BarChart, Bell, BookOpen, Calendar, ClipboardCheck, Settings, Users } from "lucide-react-native";
 import React, { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
-  interpolate,
-  interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming,
+  withTiming
 } from "react-native-reanimated";
+
 import { Colors } from "../../constants/Theme";
 import { useAppContext } from "../../context/AppContext";
 
-const TabButton = ({
-  label,
-  isFocused,
-  onPress,
-  icon: Icon,
-  badgeCount,
-}: any) => {
-  const scale = useSharedValue(isFocused ? 1.1 : 1);
-  const progress = useSharedValue(isFocused ? 1 : 0);
+const TabButton = ({ label, isFocused, onPress, icon: Icon, badgeCount = 0 }: any) => {
+  // Use a single transition for smoother visual feedback
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: withSpring(isFocused ? 1.15 : 1) }],
+    opacity: withTiming(isFocused ? 1 : 0.6),
+  }));
 
-  useEffect(() => {
-    progress.value = withTiming(isFocused ? 1 : 0, { duration: 350 });
-    scale.value = withSpring(isFocused ? 1.15 : 1, { damping: 15 });
-  }, [isFocused]);
-
-  const animatedIconStyle = useAnimatedStyle(() => {
-    return {
-      transform: [
-        { scale: scale.value },
-        { translateY: interpolate(progress.value, [0, 1], [0, -2]) },
-      ],
-    };
-  });
-
-  const animatedTextStyle = useAnimatedStyle(() => {
-    const color = interpolateColor(
-      progress.value,
-      [0, 1],
-      [Colors.textLighter, Colors.primary],
-    );
-    return {
-      color,
-      transform: [{ translateY: interpolate(progress.value, [0, 1], [0, -1]) }],
-      opacity: interpolate(progress.value, [0, 1], [0.8, 1]),
-    };
-  });
-
-  const backgroundPillStyle = useAnimatedStyle(() => {
-    return {
-      opacity: interpolate(progress.value, [0, 1], [0, 1]),
-      transform: [{ scale: interpolate(progress.value, [0, 1], [0.8, 1]) }],
-    };
-  });
+  const activeBgStyle = useAnimatedStyle(() => ({
+    // Increase intensity for the background
+    backgroundColor: isFocused ? Colors.primary : 'transparent',
+    opacity: isFocused ? 0.2 : 0,
+    transform: [{ scale: withSpring(isFocused ? 1 : 0) }],
+  }));
 
   return (
     <Pressable onPress={onPress} style={styles.tabItem}>
-      <Animated.View style={[styles.pillBg, backgroundPillStyle]} />
-      <Animated.View style={[styles.iconWrapper, animatedIconStyle]}>
+      {/* The background pill */}
+      <Animated.View style={[styles.pill, activeBgStyle]} />
+
+      {/* The icon and label container */}
+      <Animated.View style={[styles.iconWrapper, animatedStyle]}>
         <Icon
           size={22}
           color={isFocused ? Colors.primary : Colors.textLighter}
@@ -72,91 +44,33 @@ const TabButton = ({
           </View>
         )}
       </Animated.View>
-      <Animated.Text style={[styles.tabLabel, animatedTextStyle]}>
+
+      <Text style={[styles.tabLabel, {
+        color: isFocused ? Colors.primary : Colors.textLighter,
+        fontWeight: isFocused ? '800' : '600' // Added weight change
+      }]}>
         {label}
-      </Animated.Text>
+      </Text>
     </Pressable>
   );
 };
 
 export default function AdminLayout() {
   const { paymentAlerts } = useAppContext();
-  const unreadCount = paymentAlerts.filter((a) => !a.is_read).length;
+  const unreadCount = paymentAlerts.filter((a: any) => !a.is_read).length;
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: styles.tabBar,
-        tabBarShowLabel: false,
-      }}
-    >
-      <Tabs.Screen
-        name="students"
-        options={{
-          tabBarButton: (props) => (
-            <TabButton
-              {...props}
-              label="Roster"
-              icon={Users}
-              isFocused={props.accessibilityState?.selected}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="timetable"
-        options={{
-          tabBarButton: (props) => (
-            <TabButton
-              {...props}
-              label="Schedule"
-              icon={Calendar}
-              isFocused={props.accessibilityState?.selected}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="logs"
-        options={{
-          tabBarButton: (props) => (
-            <TabButton
-              {...props}
-              label="Logs"
-              icon={BarChart}
-              isFocused={props.accessibilityState?.selected}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="notifications"
-        options={{
-          tabBarButton: (props) => (
-            <TabButton
-              {...props}
-              label="Alerts"
-              icon={Bell}
-              badgeCount={unreadCount}
-              isFocused={props.accessibilityState?.selected}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="config"
-        options={{
-          tabBarButton: (props) => (
-            <TabButton
-              {...props}
-              label="Config"
-              icon={Settings}
-              isFocused={props.accessibilityState?.selected}
-            />
-          ),
-        }}
-      />
+    <Tabs screenOptions={{ headerShown: false, tabBarStyle: styles.tabBar, tabBarShowLabel: false }}>
+      <Tabs.Screen name="index" options={{ tabBarButton: (props) => <TabButton {...props} label="Dashboard" icon={BarChart} isFocused={props.accessibilityState?.selected} /> }} />
+      <Tabs.Screen name="reports" options={{ tabBarButton: (props) => <TabButton {...props}  label="Reports" icon={BookOpen} isFocused={props.accessibilityState?.selected} /> }} />
+      <Tabs.Screen name="students" options={{ tabBarButton: (props) => <TabButton {...props}  label="Roster" icon={Users} isFocused={props.accessibilityState?.selected} /> }} />
+      <Tabs.Screen name="timetable" options={{ tabBarButton: (props) => <TabButton {...props} label="Schedule" icon={Calendar} isFocused={props.accessibilityState?.selected} /> }} />
+      <Tabs.Screen name="logs" options={{ tabBarButton: (props) => <TabButton {...props} label="Logs" icon={ClipboardCheck} isFocused={props.accessibilityState?.selected} /> }} />
+      <Tabs.Screen name="notifications" options={{ tabBarButton: (props) => <TabButton {...props}  label="Alerts" icon={Bell} badgeCount={unreadCount} isFocused={props.accessibilityState?.selected} /> }} />
+      <Tabs.Screen name="config" options={{ tabBarButton: (props) => <TabButton {...props}  label="Config" icon={Settings} isFocused={props.accessibilityState?.selected} /> }} />
+      <Tabs.Screen name="reports/course/[id]" options={{ href: null }} />
+      <Tabs.Screen name="reports/cohort/[id]" options={{ href: null }} />
+      <Tabs.Screen name="reports/student/[id]" options={{ href: null }} />
     </Tabs>
   );
 }
@@ -164,71 +78,56 @@ export default function AdminLayout() {
 const styles = StyleSheet.create({
   tabBar: {
     height: 85,
-    paddingTop: 12,
-    paddingBottom: 12,
-
-    borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
     backgroundColor: "#fff",
-
-    elevation: 25,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 4,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: -12 },
-    shadowOpacity: 0.06,
-    shadowRadius: 20,
-
-    position: "absolute",
-    left: 0,
-    right: 0,
-
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 10,
   },
   tabItem: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    height: "100%",
+    paddingTop: 8,
   },
-  pillBg: {
-    position: "absolute",
-    width: 48,
-    height: 48,
-    backgroundColor: Colors.blue50,
-    borderRadius: 16,
-    top: 4,
+  pill: {
+   position: "absolute",
+     width: 54,
+     height: 54,
+     borderRadius: 14,
+     top: 6,
+     zIndex: -1,
   },
   iconWrapper: {
-    width: 40,
-    height: 32,
     alignItems: "center",
     justifyContent: "center",
   },
   tabLabel: {
-    fontSize: 9,
-    fontWeight: "900",
+    fontSize: 10,
+    fontWeight: "700",
     marginTop: 6,
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
+    textAlign: "center",
   },
   badge: {
     position: "absolute",
-    right: -2,
-    top: -4,
+    right: -8,
+    top: -8,
     backgroundColor: Colors.danger,
-    borderRadius: 9,
-    minWidth: 15,
-    height: 15,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 3,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: "#fff",
-    zIndex: 10,
   },
   badgeText: {
     color: "#fff",
-    fontSize: 7,
-    fontWeight: "900",
+    fontSize: 9,
+    fontWeight: "bold",
   },
 });

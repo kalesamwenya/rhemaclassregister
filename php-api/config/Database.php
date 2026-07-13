@@ -12,7 +12,7 @@ class Database {
     public function __construct() {
         $this->host = getenv('DB_HOST') ?: 'localhost';
         $this->user = getenv('DB_USER') ?: 'root';
-        $this->db   = getenv('DB_NAME') ?: 'rhema_inhouse';
+        $this->db   = getenv('DB_NAME') ?: 'u164973018_rhema';
         $this->pass = getenv('DB_PASS') ?: '';
         $this->charset = 'utf8mb4';
 
@@ -78,38 +78,54 @@ class Database {
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
-            "CREATE TABLE IF NOT EXISTS course_schedules (
-                id VARCHAR(100) PRIMARY KEY,
-                course VARCHAR(255) NOT NULL,
-                cohort INT NOT NULL,
-                cohort_name VARCHAR(100),
-                start_date DATE NOT NULL,
-                end_date DATE NOT NULL,
-                start_time TIME NOT NULL,
-                end_time TIME NOT NULL,
-                days VARCHAR(50) NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+            "CREATE TABLE IF NOT EXISTS courses (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  course VARCHAR(255) NOT NULL,
+  cohort INT NOT NULL,
+  cohort_name VARCHAR(255) DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
-            "CREATE TABLE IF NOT EXISTS course_enrollments (
-                schedule_id VARCHAR(100) NOT NULL,
-                student_id VARCHAR(50) NOT NULL,
-                PRIMARY KEY (schedule_id, student_id),
-                FOREIGN KEY (schedule_id) REFERENCES course_schedules(id) ON DELETE CASCADE,
-                FOREIGN KEY (student_id) REFERENCES students(student_id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+            "CREATE TABLE IF NOT EXISTS course_sessions (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  course_id VARCHAR(64) NOT NULL,
+  session_date DATE NOT NULL,
+  start_time VARCHAR(5) NOT NULL,
+  end_time VARCHAR(5) NOT NULL,
+  notes VARCHAR(255) DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_session_course FOREIGN KEY (course_id)
+    REFERENCES courses(id) ON DELETE CASCADE,
+  INDEX idx_course_sessions_course (course_id),
+  INDEX idx_course_sessions_date (session_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
-            "CREATE TABLE IF NOT EXISTS rhema_attendance_records (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                student_id VARCHAR(50) NOT NULL,
-                name VARCHAR(255) NOT NULL,
-                course VARCHAR(255) NOT NULL,
-                schedule_id VARCHAR(100) DEFAULT NULL,
-                session_cohort VARCHAR(50) DEFAULT NULL,
-                profile_cohort VARCHAR(50) DEFAULT NULL,
-                date VARCHAR(20) NOT NULL,
-                time VARCHAR(20) NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+           "CREATE TABLE IF NOT EXISTS `rhema_attendance_records` (
+              `id` bigint(20) NOT NULL AUTO_INCREMENT,
+              `student_id` varchar(50) NOT NULL,
+              `schedule_id` varchar(64) NOT NULL,
+              `course` varchar(255) NOT NULL,
+              `session_cohort` varchar(100) NOT NULL,
+              `profile_cohort` varchar(100) DEFAULT NULL,
+              `name` varchar(255) DEFAULT NULL,
+              `date` date NOT NULL,
+              `time` time NOT NULL,
+              `created_at` timestamp NULL DEFAULT current_timestamp(),
+              PRIMARY KEY (`id`),
+              KEY `idx_student_id` (`student_id`),
+              KEY `idx_schedule_id` (`schedule_id`),
+              KEY `idx_course` (`course`),
+              KEY `idx_session_cohort` (`session_cohort`),
+              CONSTRAINT `fk_attendance_student`
+                FOREIGN KEY (`student_id`)
+                REFERENCES `students` (`student_id`)
+                ON UPDATE CASCADE
+                ON DELETE CASCADE,
+              CONSTRAINT `fk_attendance_session`
+                FOREIGN KEY (`schedule_id`)
+                REFERENCES `course_sessions` (`id`)
+                ON UPDATE CASCADE
+                ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
             "CREATE TABLE IF NOT EXISTS attendance_logs (

@@ -109,7 +109,11 @@ export async function processSyncQueue(): Promise<number> {
 
   for (const item of items) {
     try {
-      const payload = JSON.parse(item.payload);
+      const payload =
+        typeof item.payload === "string"
+          ? JSON.parse(item.payload)
+          : item.payload;
+
       let response;
 
       switch (item.method) {

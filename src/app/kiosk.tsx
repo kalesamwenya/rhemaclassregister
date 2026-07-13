@@ -21,6 +21,10 @@ import {
   createAttendanceLog,
   createPaymentAlert,
 } from "../services/logService";
+import {
+  getActiveCourse,
+  getActiveSessionForCourse,
+} from "../services/scheduleService";
 
 export default function StudentKioskScreen() {
   const router = useRouter();
@@ -57,26 +61,28 @@ export default function StudentKioskScreen() {
       setActiveCourseObj(null);
       return;
     }
-    const now = new Date();
-    const currentDay = now.getDay();
-    const currentTimeStr = now.toTimeString().split(" ")[0].substring(0, 5);
-    const currentDate = now.toLocaleDateString("en-CA");
 
-    const found = schedule.find((slot) => {
-      const slotCohortId = parseInt(slot.cohort || 1);
-      const insideWindow =
-        currentDate >= slot.startDate && currentDate <= slot.endDate;
-      const matchesDay = (slot.days || []).map(Number).includes(currentDay);
-      const matchesTime =
-        currentTimeStr >= slot.start && currentTimeStr <= slot.end;
-      return (
-        slotCohortId === parseInt(terminalCohort) &&
-        insideWindow &&
-        matchesDay &&
-        matchesTime
-      );
-    });
-    setActiveCourseObj(found || null);
+    const now = new Date();
+    // Use scheduleService helpers to find the active course and session
+    const activeCourse = getActiveCourse(schedule, terminalCohort, now);
+    if (!activeCourse) {
+      setActiveCourseObj(null);
+      return;
+    }
+
+    const activeSession = getActiveSessionForCourse(activeCourse, now);
+
+    setActiveCourseObj(
+      activeCourse
+        ? {
+            id: activeCourse.id,
+            course: activeCourse.course,
+            cohort: activeCourse.cohort,
+            cohortName: activeCourse.cohortName || activeCourse.cohort,
+            activeSession: activeSession || null,
+          }
+        : null,
+    );
   }, [terminalCohort, schedule, currentTime]);
 
   // Verification Result
@@ -238,7 +244,7 @@ export default function StudentKioskScreen() {
       student_id: studentIdInput,
       name: profile.name,
       course: activeCourseObj.course,
-      schedule_id: activeCourseObj.id,
+      schedule_id: activeCourseObj.activeSession?.id || activeCourseObj.id,
       session_cohort: activeCourseObj.cohort,
       profile_cohort: profile.cohort,
       date: new Date().toLocaleDateString("en-CA"),

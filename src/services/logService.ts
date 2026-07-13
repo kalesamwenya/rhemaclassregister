@@ -20,10 +20,21 @@ export type AttendanceLog = {
 export async function getLogs() {
   try {
     const { data } = await api.get("/logs/getLogs.php");
+
+    // Check if the response itself indicates a logical failure
+    // (e.g., success: false but status 200)
+    if (data && data.success === false) {
+      throw new Error(data.message || "Failed to fetch logs");
+    }
+
     return data;
   } catch (err: any) {
-    console.log("GET LOGS ERROR:", err.response?.data || err.message);
-    throw err;
+    // Enhanced logging for easier debugging
+    const errorMessage = err.response?.data?.message || err.message || "Unknown error occurred";
+    console.error("GET LOGS ERROR:", errorMessage);
+
+    // Rethrow a user-friendly error or the original object
+    throw new Error(errorMessage);
   }
 }
 

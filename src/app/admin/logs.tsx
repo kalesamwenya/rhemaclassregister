@@ -34,6 +34,7 @@ import {
 } from "react-native-safe-area-context";
 import { Colors } from "../../constants/Theme";
 import { useAppContext } from "../../context/AppContext";
+import exportService from "../../services/exportService";
 
 export default function AdminLogsScreen() {
   const insets = useSafeAreaInsets();
@@ -506,12 +507,32 @@ export default function AdminLogsScreen() {
           <BarChart size={24} color={Colors.primary} />
           <Text style={styles.screenTitle}>Logs</Text>
         </View>
-        <TouchableOpacity
-          style={styles.exportBtn}
-          onPress={exportFilteredLogsCSV}
-        >
-          <Download size={22} color="#fff" />
-        </TouchableOpacity>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <TouchableOpacity
+            style={styles.exportBtn}
+            onPress={exportFilteredLogsCSV}
+          >
+            <Download size={22} color="#fff" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.exportBtn, { backgroundColor: "#0ea5b0" }]}
+            onPress={async () => {
+              try {
+                await exportService.exportAllCoursesWorkbook(
+                  schedule,
+                  courseEnrollments,
+                  students,
+                  attendanceLogs,
+                );
+              } catch (e) {
+                console.error("XLSX export failed", e);
+                Alert.alert("Error", "Failed to export XLSX workbook");
+              }
+            }}
+          >
+            <FileSpreadsheet size={20} color="#fff" />
+          </TouchableOpacity>
+        </View>
       </Animated.View>
 
       <ScrollView stickyHeaderIndices={[1]} style={{ flex: 1 }}>

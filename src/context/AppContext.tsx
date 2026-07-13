@@ -1,36 +1,39 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
+    createContext,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
 } from "react";
 import { Alert, Platform, Share, useColorScheme } from "react-native";
 import { getColors } from "../constants/Theme";
 import { getRemoteConfig, saveRemoteConfig } from "../services/configService";
 import {
-  deleteAttendanceLog,
-  getLogs,
-  getPaymentAlerts,
-  markAlertRead,
-  markAllAlertsRead,
-  purgeAlerts,
-  purgeLogs,
+    deleteAttendanceLog,
+    getLogs,
+    getPaymentAlerts,
+    markAlertRead,
+    markAllAlertsRead,
+    purgeAlerts,
+    purgeLogs,
 } from "../services/logService";
 import {
-  deleteSchedule as deleteScheduleFromApi,
-  getScheduleData,
-  syncScheduleData,
+    addSession as addSessionToApi,
+    deleteSchedule as deleteScheduleFromApi,
+    deleteSession as deleteSessionFromApi,
+    getScheduleData,
+    syncScheduleData,
+    updateSession as updateSessionOnApi,
 } from "../services/scheduleService";
 import {
-  bulkCreateStudents,
-  bulkDeleteStudents,
-  createStudent,
-  deleteStudent,
-  getApiHealth,
-  getStudents as getStudentsFromApi,
-  updateStudent,
+    bulkCreateStudents,
+    bulkDeleteStudents,
+    createStudent,
+    deleteStudent,
+    getApiHealth,
+    getStudents as getStudentsFromApi,
+    updateStudent,
 } from "../services/studentService";
 
 interface AppContextType {
@@ -59,6 +62,21 @@ interface AppContextType {
     data: Record<string, string[]>,
     scheduleOverride?: any[],
   ) => Promise<void>;
+  addCourseSession: (
+    courseId: string,
+    session: { date: string; start: string; end: string; notes?: string },
+  ) => Promise<any>;
+  updateCourseSession: (
+    courseId: string,
+    sessionId: string,
+    updates: Partial<{
+      date: string;
+      start: string;
+      end: string;
+      notes: string;
+    }>,
+  ) => Promise<void>;
+  removeCourseSession: (courseId: string, sessionId: string) => Promise<void>;
   saveAllLogs: (data: any[]) => Promise<void>;
   removeLog: (id: string | number) => Promise<void>;
   saveAllAlerts: (data: any[]) => Promise<void>;
@@ -89,6 +107,7 @@ interface AppContextType {
   setAlertModalVisible: (visible: boolean) => void;
   isAdmin: boolean;
   setIsAdmin: (val: boolean) => void;
+  resolvedTheme: "light" | "dark";
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -203,10 +222,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     };
     load();
 
-    // LIVE NOTIFICATION POLLING: every 20 seconds
+    // LIVE NOTIFICATION POLLING: every 10 seconds
     const interval = setInterval(() => {
       loadAlertsFromApi(true); // silent=true
-    }, 20000);
+    }, 10000);
 
     return () => clearInterval(interval);
   }, []);
@@ -630,6 +649,104 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  // ---- Session-level CRUD: a course holds many independently
+  // editable/deletable sessions (individual class meetings). ----
+
+  const addCourseSession = async (
+    courseId: string,
+    session: { date: string; start: string; end: string; notes?: string },
+  ) => {
+    let newSession = {
+      id: "s_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      ...session,
+    };
+
+    try {
+      const res = await addSessionToApi(courseId, session);
+      if (res?.success && res.data?.id) {
+        newSession = { ...newSession, id: res.data.id };
+      } else if (!res?.success) {
+        console.warn(
+          "Sync Warning",
+          res?.message || "Failed to add session on server",
+        );
+      }
+    } catch (e) {
+      console.error("Failed to add session on API", e);
+    }
+
+    const nextSchedule = schedule.map((c) =>
+      c.id === courseId
+        ? { ...c, sessions: [...(c.sessions || []), newSession] }
+        : c,
+    );
+    setSchedule(nextSchedule);
+    await AsyncStorage.setItem("rhema_schedule", JSON.stringify(nextSchedule));
+
+    return newSession;
+  };
+
+  const updateCourseSession = async (
+    courseId: string,
+    sessionId: string,
+    updates: Partial<{
+      date: string;
+      start: string;
+      end: string;
+      notes: string;
+    }>,
+  ) => {
+    const nextSchedule = schedule.map((c) =>
+      c.id === courseId
+        ? {
+            ...c,
+            sessions: (c.sessions || []).map((s: any) =>
+              s.id === sessionId ? { ...s, ...updates } : s,
+            ),
+          }
+        : c,
+    );
+    setSchedule(nextSchedule);
+    await AsyncStorage.setItem("rhema_schedule", JSON.stringify(nextSchedule));
+
+    try {
+      const res = await updateSessionOnApi(sessionId, updates);
+      if (!res?.success) {
+        console.warn(
+          "Sync Warning",
+          res?.message || "Failed to update session on server",
+        );
+      }
+    } catch (e) {
+      console.error("Failed to update session on API", e);
+    }
+  };
+
+  const removeCourseSession = async (courseId: string, sessionId: string) => {
+    const nextSchedule = schedule.map((c) =>
+      c.id === courseId
+        ? {
+            ...c,
+            sessions: (c.sessions || []).filter((s: any) => s.id !== sessionId),
+          }
+        : c,
+    );
+    setSchedule(nextSchedule);
+    await AsyncStorage.setItem("rhema_schedule", JSON.stringify(nextSchedule));
+
+    try {
+      const res = await deleteSessionFromApi(sessionId);
+      if (!res?.success) {
+        console.warn(
+          "Sync Warning",
+          res?.message || "Failed to delete session on server",
+        );
+      }
+    } catch (e) {
+      console.error("Failed to delete session on API", e);
+    }
+  };
+
   const saveAllLogs = async (data: any[]) => {
     setAttendanceLogs(data);
     await AsyncStorage.setItem(
@@ -793,6 +910,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         saveAllSchedule,
         removeSchedule,
         saveAllEnrollments,
+        addCourseSession,
+        updateCourseSession,
+        removeCourseSession,
         saveAllLogs,
         removeLog,
         saveAllAlerts,
@@ -815,6 +935,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         setAlertModalVisible,
         isAdmin,
         setIsAdmin,
+        resolvedTheme,
       }}
     >
       {children}

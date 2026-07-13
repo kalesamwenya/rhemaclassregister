@@ -6,29 +6,12 @@
     "orientation": "portrait",
     "icon": "./assets/logo.png",
     "scheme": "rhemaclassregister",
-    "userInterfaceStyle": "light",
-    "ios": {
-      "icon": "./assets/logo.png",
-      "supportsTablet": true,
-      "bundleIdentifier": "com.rhema.classregister",
-      "splash": {
-        "image": "./assets/logo.png",
-        "resizeMode": "contain",
-        "backgroundColor": "#ffffff"
-      },
-      "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
-      }
-    },
     "android": {
       "versionCode": 1,
-      "config": {
-        "usesCleartextTraffic": true
-      },
       "package": "com.rhema.classregister",
       "adaptiveIcon": {
-        "backgroundColor": "#ffffff",
-        "foregroundImage": "./assets/logo.png"
+        "backgroundColor": "#F4D03F",
+        "foregroundImage": "./assets/rhema-logo.png"
       },
       "splash": {
         "image": "./assets/logo.png",
@@ -37,11 +20,15 @@
       },
       "edgeToEdgeEnabled": true
     },
-    "web": {
-      "output": "static",
-      "favicon": "./assets/logo.png"
-    },
     "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
       "expo-router",
       [
         "expo-splash-screen",
@@ -61,22 +48,6 @@
       "expo-font",
       "expo-web-browser",
       "expo-sqlite"
-    ],
-    "experiments": {
-      "typedRoutes": true,
-      "reactCompiler": true
-    },
-    "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "f37b359e-88ac-41bd-96d1-c31614663d0f"
-      }
-    },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
-    "updates": {
-      "url": "https://u.expo.dev/f37b359e-88ac-41bd-96d1-c31614663d0f"
-    }
+    ]
   }
 }

@@ -297,10 +297,11 @@ export default function AdminStudentsScreen() {
         }
 
         studentsToImport.push({
-          id: rawId,
-          name: rawName,
-          cohort: sysConfig?.cohorts?.[det] || String(det),
-          class: det,
+          id: String(rawId), // Use 'id' instead of 'student_id'
+          name: String(rawName),
+          cohort: Number(det), // Ensure this matches the 'cohort' type
+          class: Number(det),
+          payment_status: "Pending", // Ensure this exists if your Student interface requires it
         });
       }
 
