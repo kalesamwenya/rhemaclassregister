@@ -2,73 +2,28 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
 
-
 export async function exportCohortAttendanceReportXLSX(
-  cohortName:string,
-  students:any[]
-){
+  cohortName: string,
+  students: any[],
+) {
+  const safeName = String(cohortName || "cohort")
+    .replace(/[^a-z0-9]/gi, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "")
+    .substring(0, 40) || "cohort";
 
-  const excelData = students.map(
-    (student,index)=>({
-
-      Rank:
-        index + 1,
-
-
-      "Student ID":
-        student.id,
-
-
-      "Student Name":
-        student.name,
-
-
-      Cohort:
-        student.cohort,
-
-
-      "Sessions Scheduled":
-        student.totalSessions,
-
-
-      "Sessions Attended":
-        student.attended,
-
-
-      "Sessions Absent":
-        student.absent,
-
-
-      "Attendance %":
-        `${student.percentage}%`,
-
-
-      "Morning Sessions":
-        student.morning?.total || 0,
-
-
-      "Morning Attended":
-        student.morning?.attended || 0,
-
-
-      "Morning %":
-        `${student.morning?.percentage || 0}%`,
-
-
-      "Evening Sessions":
-        student.evening?.total || 0,
-
-
-      "Evening Attended":
-        student.evening?.attended || 0,
-
-
-      "Evening %":
-        `${student.evening?.percentage || 0}%`
-
-
-    })
-  );
+  const excelData = students.map((student, index) => ({
+    Rank: index + 1,
+    "Student ID": student.id || "",
+    "Student Name": student.name || "",
+    Cohort: student.cohort || student.class || "",
+    "Sessions Scheduled": student.totalSessions ?? student.total ?? 0,
+    "Sessions Attended": student.attended ?? 0,
+    "Sessions Upcoming": student.upcoming ?? 0,
+    "Sessions Missed": student.missed ?? student.absent ?? 0,
+    "Attendance %": `${student.percentage ?? 0}%`,
+    Completed: student.completed ? "Yes" : "No",
+  }));
 
 
 
@@ -91,14 +46,11 @@ export async function exportCohortAttendanceReportXLSX(
 
 
 
-  const fileName =
-    `${cohortName}_attendance_report.xlsx`;
+  const fileName = `${safeName}_attendance_report.xlsx`;
 
 
 
-  const fileUri =
-    FileSystem.documentDirectory +
-    fileName;
+  const fileUri = `${FileSystem.documentDirectory}${fileName}`;
 
 
 
@@ -124,8 +76,9 @@ export async function exportCohortAttendanceReportXLSX(
 
 
 
-  await Sharing.shareAsync(
-    fileUri
-  );
+  await Sharing.shareAsync(fileUri, {
+    mimeType: "application/vnd.openxmlformats-officedocument/spreadsheetml.sheet",
+  });
 
+  return fileUri;
 }

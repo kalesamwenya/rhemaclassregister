@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import {
     ArrowUpDown,
+    ArrowLeft,
     ChevronRight,
     UserRound
 } from "lucide-react-native";
@@ -97,10 +98,16 @@ export default function ReportsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Reports</Text>
-          <Text style={styles.subtitle}>Student & course attendance</Text>
-        </View>
+            <View style={styles.header}>
+                        <TouchableOpacity style={styles.back} onPress={() => router.back()}>
+                          <ArrowLeft size={22} color="#0f172a" />
+                        </TouchableOpacity>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.title}>Reports</Text>
+                          <Text style={styles.subtitle}>Student & Course Attendance</Text>
+                        </View>
+                      </View>
+
 
         {/* Search Card */}
         <View style={styles.searchCard}>
@@ -241,7 +248,8 @@ export default function ReportsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
-  header: { padding: 20 },
+   header: { flexDirection: "row", alignItems: "center", padding: 20, gap: 15 },
+    back: { width: 44, height: 44, borderRadius: 16, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#f1f5f9" },
   title: { fontSize: 28, fontWeight: "900", color: "#0f172a" },
   subtitle: { fontSize: 13, fontWeight: "700", color: "#64748b" },
   searchCard: {
@@ -411,4 +419,9 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#64748b",
   },
+ headerTitleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12, // Slightly wider gap for airiness
+    },
 });

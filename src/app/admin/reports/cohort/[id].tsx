@@ -2,13 +2,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowLeft, Download, TrendingUp, Users } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import {
-    Alert,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Colors } from "../../../../constants/Theme";
@@ -29,33 +29,92 @@ export default function CohortReport() {
   const cohortName = sysConfig.cohorts[String(id)];
 
   const cohortStudents = useMemo(() => {
-    const cohortLabel = String(cohortName || "");
-    return Object.entries(students)
-      .filter(([_, student]: any) => {
-        const studentCohort = String(student.cohort || student.class || "");
-        return (
-          studentCohort === String(id) ||
-          studentCohort === cohortLabel
-        );
-      })
-      .map(([studentId, student]: any) => ({
-        id: String(studentId),
-        ...student,
-      }));
-  }, [students, cohortName, id]);
+    const cohortLabel = String(cohortName || "").trim();
+    const cohortId = String(id || "").trim();
+    const normalizedCohortValues = [cohortId, cohortLabel].map((value) => String(value || "").trim().toLowerCase());
+    const membersById = new Map<string, any>();
+
+    Object.entries(students).forEach(([studentKey, student]: any) => {
+      const studentId = String(student.id || studentKey || "").trim();
+      if (!studentId) {
+        return;
+      }
+
+      const studentCohort = String(student.cohort || student.class || "").trim().toLowerCase();
+      const directMatch = normalizedCohortValues.includes(studentCohort);
+      const attendanceMatch = attendanceLogs.some((log: any) => {
+        const logStudentId = String(log.student_id || log.studentId || "").trim();
+        if (logStudentId !== studentId) {
+          return false;
+        }
+
+        const cohortValues = [
+          log.profile_cohort,
+          log.session_cohort,
+          log.profileCohort,
+          log.sessionCohort,
+        ];
+
+        return cohortValues.some((value: any) => {
+          const normalized = String(value || "").trim().toLowerCase();
+          return normalizedCohortValues.includes(normalized);
+        });
+      });
+
+      if (directMatch || attendanceMatch) {
+        membersById.set(studentId, {
+          id: studentId,
+          ...student,
+        });
+      }
+    });
+
+    attendanceLogs.forEach((log: any) => {
+      const studentId = String(log.student_id || log.studentId || "").trim();
+      if (!studentId || membersById.has(studentId)) {
+        return;
+      }
+
+      const cohortValues = [
+        log.profile_cohort,
+        log.session_cohort,
+        log.profileCohort,
+        log.sessionCohort,
+      ];
+      const matchesCohort = cohortValues.some((value: any) => {
+        const normalized = String(value || "").trim().toLowerCase();
+        return normalizedCohortValues.includes(normalized);
+      });
+
+      if (matchesCohort) {
+        membersById.set(studentId, {
+          id: studentId,
+          name: log.name || "Unknown",
+          cohort: log.profile_cohort || log.session_cohort || cohortLabel || String(id),
+          class: log.profile_cohort || log.session_cohort || cohortLabel || String(id),
+        });
+      }
+    });
+
+    return Array.from(membersById.values());
+  }, [students, cohortName, id, attendanceLogs]);
 
   const report = useMemo(() => {
     const result = calculateCohortAttendance(cohortStudents, schedule, attendanceLogs);
     const updatedStudents = cohortStudents.map((student: any) => {
       const attendance = result.students.find((item: any) => String(item.studentId || item.id) === String(student.id)) || {
-        totalSessions: 0, attended: 0, absent: 0, percentage: 0
+        totalSessions: 0, attended: 0, absent: 0, percentage: 0, missed: 0, upcoming: 0, completed: false,
       };
       return {
         id: String(student.id),
         name: student.name || "Unknown",
+        cohort: student.cohort || student.class || String(id),
         percentage: attendance.percentage || 0,
         attended: attendance.attended || 0,
         totalSessions: attendance.totalSessions || 0,
+        missed: attendance.missed || attendance.absent || 0,
+        upcoming: attendance.upcoming || 0,
+        completed: attendance.completed || false,
       };
     });
 
@@ -72,6 +131,23 @@ export default function CohortReport() {
     }
     return filtered;
   }, [report?.students, searchQuery]);
+
+  const averageMissedPercentage = useMemo(() => {
+    if (!report?.students?.length) {
+      return 0;
+    }
+
+    const average = report.students.reduce((sum: number, student: any) => {
+      const totalSessions = Number(student.totalSessions || 0);
+      const missed = Number(student.missed || 0);
+      if (!totalSessions) {
+        return sum;
+      }
+      return sum + (missed / totalSessions) * 100;
+    }, 0) / report.students.length;
+
+    return Number(average.toFixed(1));
+  }, [report?.students]);
 
   const totalPages = Math.ceil(filteredStudents.length / ITEMS_PER_PAGE);
   const paginatedStudents = useMemo(() => {
@@ -100,7 +176,8 @@ export default function CohortReport() {
       <ScrollView>
         <View style={styles.cards}>
           <Card icon={Users} title="Students" value={String(cohortStudents.length)} />
-          <Card icon={TrendingUp} title="Average" value={`${report?.averageAttendance ?? 0}%`} />
+          <Card icon={TrendingUp} title="Attendance %" value={`${report?.averageAttendance ?? 0}%`} />
+          <Card icon={TrendingUp} title="Missed %" value={`${averageMissedPercentage}%`} />
         </View>
 
         <Text style={styles.section}>Student Ranking</Text>
@@ -112,18 +189,23 @@ export default function CohortReport() {
           onChangeText={setSearchQuery}
         />
 
-        {paginatedStudents.map((student: any, index: number) => (
-          <TouchableOpacity key={student.id} style={styles.student} onPress={() => router.push(`/admin/reports/student/${student.id}`)}>
-            <View style={styles.studentInfo}>
-              <Text style={styles.rank}>#{((currentPage - 1) * ITEMS_PER_PAGE) + index + 1}</Text>
-              <Text style={styles.name}>{student.name}</Text>
-              <Text style={styles.studentId}>ID: {student.id}</Text>
-            </View>
-            <View style={styles.attendanceBox}>
-              <Text style={styles.percent}>{student.percentage ?? 0}%</Text>
-            </View>
-          </TouchableOpacity>
-        ))}
+        {paginatedStudents.map((student: any, index: number) => {
+          const rank = filteredStudents.findIndex((item: any) => String(item.id) === String(student.id)) + 1;
+          return (
+            <TouchableOpacity key={student.id} style={styles.student} onPress={() => router.push(`/admin/reports/student/${student.id}`)}>
+              <View style={styles.studentInfo}>
+                <Text style={styles.rank}>#{rank}</Text>
+                <Text style={styles.name}>{student.name}</Text>
+                <Text style={styles.studentId}>ID: {student.id}</Text>
+              </View>
+              <View style={styles.attendanceBox}>
+                <Text style={styles.percent}>{student.percentage ?? 0}%</Text>
+                <Text style={styles.meta}>{student.attended ?? 0}/{student.totalSessions ?? 0} attended</Text>
+                <Text style={styles.meta}>Up {student.upcoming ?? 0} • Miss {student.missed ?? 0}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
 
         {totalPages > 1 && (
           <View style={styles.pagination}>
@@ -156,8 +238,8 @@ const styles = StyleSheet.create({
   exportButton: { width: 42, height: 42, borderRadius: 14, backgroundColor: "#f1f5f9", alignItems: "center", justifyContent: "center" },
   title: { fontSize: 22, fontWeight: "900", color: "#0f172a" },
   subtitle: { fontSize: 12, fontWeight: "700", color: "#64748b" },
-  cards: { flexDirection: "row", padding: 20, gap: 10 },
-  card: { flex: 1, backgroundColor: "#f8fafc", padding: 20, borderRadius: 20, alignItems: "center" },
+  cards: { flexDirection: "row", padding: 20, gap: 10, flexWrap: "wrap" },
+  card: { flexBasis: "22%", minWidth: 110, flexGrow: 1, backgroundColor: "#f8fafc", padding: 20, borderRadius: 20, alignItems: "center" },
   value: { fontSize: 24, fontWeight: "900", marginTop: 8 },
   label: { fontSize: 10, fontWeight: "900", color: "#64748b", textTransform: "uppercase" },
   section: { fontSize: 17, fontWeight: "900", padding: 20, color: "#0f172a" },
@@ -167,7 +249,8 @@ const styles = StyleSheet.create({
   name: { fontSize: 15, fontWeight: "900" },
   studentId: { fontSize: 12, color: "#64748b" },
   rank: { fontSize: 12, fontWeight: "900", color: Colors.primary },
-  attendanceBox: { alignItems: "center" },
+  attendanceBox: { alignItems: "flex-end" },
   percent: { fontSize: 18, fontWeight: "900", color: Colors.primary },
+  meta: { fontSize: 11, color: "#64748b", marginTop: 2 },
   pagination: { flexDirection: "row", justifyContent: "space-around", padding: 20 }
 });

@@ -313,11 +313,13 @@ color={Colors.primary}
 
 <Card
 
-title="Sessions"
+title="Upcoming"
 
-value={String(report.totalSessions)}
+value={String(report.upcoming)}
 
 icon={Calendar}
+
+color="#0f766e"
 
 />
 
@@ -325,9 +327,9 @@ icon={Calendar}
 
 <Card
 
-title="Absent"
+title="Missed"
 
-value={String(report.absent)}
+value={String(report.missed)}
 
 icon={XCircle}
 
@@ -465,7 +467,7 @@ color={Colors.primary}
 <View style={styles.courseStats}>
 
 
-<View>
+<View style={styles.courseStatItem}>
 
 <Text style={styles.smallLabel}>
 Attended
@@ -480,10 +482,22 @@ Attended
 </View>
 
 
+<View style={styles.courseStatItem}>
+
+<Text style={styles.smallLabel}>
+Upcoming
+</Text>
 
 
+<Text style={styles.statValue}>
+{course.upcoming}
+</Text>
 
-<View>
+
+</View>
+
+
+<View style={styles.courseStatItem}>
 
 <Text style={styles.smallLabel}>
 Total Sessions
@@ -498,10 +512,7 @@ Total Sessions
 </View>
 
 
-
-
-
-<View>
+<View style={styles.courseStatItem}>
 
 <Text style={styles.smallLabel}>
 Missed
@@ -514,7 +525,6 @@ Missed
 
 
 </View>
-
 
 
 </View>
@@ -906,6 +916,12 @@ justifyContent:"space-between",
 alignItems:"center"
 },
 
+courseHeaderRight:{
+flexDirection:"row",
+alignItems:"center",
+gap:10,
+flexWrap:"wrap"
+},
 
 courseTitleRow:{
 flexDirection:"row",
@@ -919,6 +935,21 @@ fontSize:15,
 fontWeight:"900"
 },
 
+completedBadge:{
+flexDirection:"row",
+alignItems:"center",
+gap:6,
+backgroundColor:"#dcfce7",
+paddingHorizontal:10,
+paddingVertical:6,
+borderRadius:999
+},
+
+completedText:{
+fontSize:11,
+fontWeight:"700",
+color:"#166534"
+},
 
 coursePercentage:{
 fontSize:22,
@@ -930,9 +961,15 @@ color:Colors.primary
 courseStats:{
 flexDirection:"row",
 justifyContent:"space-between",
-marginTop:15
+marginTop:15,
+flexWrap:"wrap",
+gap:12
 },
 
+courseStatItem:{
+minWidth:70,
+alignItems:"flex-start"
+},
 
 smallLabel:{
 fontSize:10,

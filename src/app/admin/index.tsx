@@ -15,6 +15,9 @@ import {
   TouchableOpacity,
   View
 } from "react-native";
+import {
+  ArrowLeft
+} from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Colors } from "../../constants/Theme";
 import { useAppContext } from "../../context/AppContext";
@@ -56,10 +59,16 @@ export default function AdminDashboard() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Admin Dashboard</Text>
-          <Text style={styles.subtitle}>Attendance command centre</Text>
-        </View>
+       <View style={styles.header}>
+               <TouchableOpacity style={styles.back} onPress={() => router.back()}>
+                 <ArrowLeft size={22} color="#0f172a" />
+               </TouchableOpacity>
+               <View style={{ flex: 1 }}>
+                 <Text style={styles.title}>Admin Dashboard</Text>
+                 <Text style={styles.subtitle}>Command Center</Text>
+               </View>
+             </View>
+
 
        
 
@@ -143,7 +152,6 @@ function SummaryCard({ icon: Icon, title, value }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
-  header: { padding: 20 },
   title: { fontSize: 28, fontWeight: "900", color: "#0f172a" },
   subtitle: { fontSize: 13, fontWeight: "700", color: "#64748b" },
   summaryGrid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 20, gap: 10 },
@@ -155,4 +163,6 @@ const styles = StyleSheet.create({
   course: { fontSize: 15, fontWeight: "900", color: "#1e293b" },
   small: { fontSize: 11, color: "#94a3b8", marginTop: 3 },
   warning: { marginHorizontal: 20, padding: 18, borderRadius: 18, backgroundColor: "#fff7ed", flexDirection: "row", alignItems: "center", gap: 12 },
+   header: { flexDirection: "row", alignItems: "center", padding: 20, gap: 15 },
+  back: { width: 44, height: 44, borderRadius: 16, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#f1f5f9" },
 });

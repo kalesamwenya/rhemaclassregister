@@ -41,6 +41,65 @@ const getPeriod = (item: any): AttendancePeriod => {
   return "morning";
 };
 
+const getDateOnlyKey = (value: any): string | null => {
+  if (value === null || value === undefined) return null;
+
+  const raw = String(value).trim();
+  if (!raw) return null;
+
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    return `${match[1]}-${match[2]}-${match[3]}`;
+  }
+
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+
+  return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
+};
+
+const getTodayDateKey = (now = new Date()) => {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const getTimeMinutes = (value: any): number | null => {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+
+  const match = raw.match(/^(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?(\s*[ap]m)?$/i);
+  if (!match) return null;
+
+  let hour = Number(match[1]);
+  const minute = Number(match[2] || "0");
+  const ampm = match[4]?.trim().toLowerCase();
+
+  if (ampm === "pm" && hour < 12) hour += 12;
+  if (ampm === "am" && hour === 12) hour = 0;
+
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+
+  return hour * 60 + minute;
+};
+
+const getSessionStatus = (session: any, now = new Date()) => {
+  const sessionDate = getDateOnlyKey(getField(session, "date", "session_date", "sessionDate", "schedule_date"));
+  if (!sessionDate) return "upcoming";
+
+  const today = getTodayDateKey(now);
+  if (sessionDate > today) return "upcoming";
+  if (sessionDate < today) return "past";
+
+  const sessionStart = getField(session, "start", "start_time", "session_start", "time", "session_time");
+  const sessionMinutes = getTimeMinutes(sessionStart);
+  if (sessionMinutes === null) return "past";
+
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  return sessionMinutes > nowMinutes ? "upcoming" : "past";
+};
+
 const isCourseWithSessions = (item: any): boolean => {
   return item && Array.isArray(item.sessions);
 };
@@ -95,14 +154,25 @@ export function calculateStudentAttendance(
 
   let totalSessions = 0;
   let attended = 0;
+  let missed = 0;
+  let upcoming = 0;
   let morningTotal = 0;
   let morningPresent = 0;
+  let morningMissed = 0;
   let eveningTotal = 0;
   let eveningPresent = 0;
+  let eveningMissed = 0;
 
   sessions.forEach((session) => {
     const period = getPeriod(session);
+    const status = getSessionStatus(session);
     totalSessions += 1;
+
+    if (status === "upcoming") {
+      upcoming += 1;
+      return;
+    }
+
     if (period === "morning") {
       morningTotal += 1;
     } else {
@@ -122,26 +192,41 @@ export function calculateStudentAttendance(
       } else {
         eveningPresent += 1;
       }
+    } else {
+      missed += 1;
+      if (period === "morning") {
+        morningMissed += 1;
+      } else {
+        eveningMissed += 1;
+      }
     }
   });
 
-  const percentage = totalSessions === 0 ? 0 : Number(((attended / totalSessions) * 100).toFixed(1));
-  const morningPercentage = morningTotal === 0 ? 0 : Number(((morningPresent / morningTotal) * 100).toFixed(1));
-  const eveningPercentage = eveningTotal === 0 ? 0 : Number(((eveningPresent / eveningTotal) * 100).toFixed(1));
+  const completedSessions = attended + missed;
+  const percentage = completedSessions === 0 ? 0 : Number(((attended / completedSessions) * 100).toFixed(1));
+  const morningCompleted = morningPresent + morningMissed;
+  const morningPercentage = morningCompleted === 0 ? 0 : Number(((morningPresent / morningCompleted) * 100).toFixed(1));
+  const eveningCompleted = eveningPresent + eveningMissed;
+  const eveningPercentage = eveningCompleted === 0 ? 0 : Number(((eveningPresent / eveningCompleted) * 100).toFixed(1));
 
   return {
     totalSessions,
     attended,
-    absent: totalSessions - attended,
+    absent: missed,
+    missed,
+    upcoming,
+    completed: upcoming === 0,
     percentage,
     morning: {
       total: morningTotal,
       attended: morningPresent,
+      missed: morningMissed,
       percentage: morningPercentage,
     },
     evening: {
       total: eveningTotal,
       attended: eveningPresent,
+      missed: eveningMissed,
       percentage: eveningPercentage,
     },
   };
@@ -167,9 +252,11 @@ export function calculateCohortAttendance(
   schedule: any[],
   attendanceLogs: any[],
 ) {
-  const reports = cohortStudents.map((student) =>
-    calculateStudentAttendance(String(student.id), schedule, attendanceLogs),
-  );
+  const reports = cohortStudents.map((student) => ({
+    ...calculateStudentAttendance(String(student.id), schedule, attendanceLogs),
+    studentId: String(student.id),
+    id: String(student.id),
+  }));
 
   const average = reports.length === 0
     ? 0
@@ -202,13 +289,24 @@ export function calculateStudentCourseAttendance(
     const courseSessions = sessions.filter((session) => String(getField(session, "course", "courseName", "courseId", "course_id")).trim() === String(course).trim());
 
     let attended = 0;
+    let missed = 0;
+    let upcoming = 0;
     let morningTotal = 0;
     let morningPresent = 0;
+    let morningMissed = 0;
     let eveningTotal = 0;
     let eveningPresent = 0;
+    let eveningMissed = 0;
 
     courseSessions.forEach((session) => {
       const period = getPeriod(session);
+      const status = getSessionStatus(session);
+
+      if (status === "upcoming") {
+        upcoming += 1;
+        return;
+      }
+
       if (period === "morning") {
         morningTotal += 1;
       } else {
@@ -228,28 +326,41 @@ export function calculateStudentCourseAttendance(
         } else {
           eveningPresent += 1;
         }
+      } else {
+        missed += 1;
+        if (period === "morning") {
+          morningMissed += 1;
+        } else {
+          eveningMissed += 1;
+        }
       }
     });
 
     const total = courseSessions.length;
-    const percentage = total === 0 ? 0 : Number(((attended / total) * 100).toFixed(1));
-    const morningPercent = morningTotal === 0 ? 0 : Number(((morningPresent / morningTotal) * 100).toFixed(1));
-    const eveningPercent = eveningTotal === 0 ? 0 : Number(((eveningPresent / eveningTotal) * 100).toFixed(1));
+    const completedSessions = attended + missed;
+    const percentage = completedSessions === 0 ? 0 : Number(((attended / completedSessions) * 100).toFixed(1));
+    const morningPercent = morningPresent + morningMissed === 0 ? 0 : Number(((morningPresent / (morningPresent + morningMissed)) * 100).toFixed(1));
+    const eveningPercent = eveningPresent + eveningMissed === 0 ? 0 : Number(((eveningPresent / (eveningPresent + eveningMissed)) * 100).toFixed(1));
 
     return {
       course,
       total,
       attended,
-      absent: Math.max(total - attended, 0),
+      absent: missed,
+      missed,
+      upcoming,
+      completed: upcoming === 0,
       percentage,
       morning: {
         total: morningTotal,
         attended: morningPresent,
+        missed: morningMissed,
         percentage: morningPercent,
       },
       evening: {
         total: eveningTotal,
         attended: eveningPresent,
+        missed: eveningMissed,
         percentage: eveningPercent,
       },
     };

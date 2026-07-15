@@ -5,19 +5,28 @@ import * as XLSX from "xlsx";
 type AnyMap = Record<string, any>;
 
 const writeAndShare = async (workbook: XLSX.WorkBook, fileName: string) => {
+  const safeFileName = String(fileName || "attendance_report.xlsx").replace(/[\\/]/g, "_");
   const wbout = XLSX.write(workbook, { bookType: "xlsx", type: "base64" });
-  const path = `${FileSystem.cacheDirectory}${fileName}`;
-  await FileSystem.writeAsStringAsync(path, wbout, {
+
+  const cachePath = `${FileSystem.cacheDirectory}${safeFileName}`;
+  const localDirectory = `${FileSystem.documentDirectory}reports/`;
+  const localPath = `${localDirectory}${safeFileName}`;
+
+  await FileSystem.makeDirectoryAsync(localDirectory, { intermediates: true });
+  await FileSystem.writeAsStringAsync(cachePath, wbout, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  await FileSystem.writeAsStringAsync(localPath, wbout, {
     encoding: FileSystem.EncodingType.Base64,
   });
 
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(path, {
+    await Sharing.shareAsync(localPath, {
       mimeType:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
   }
-  return path;
+  return localPath;
 };
 
 export async function exportSessionXLSX(
@@ -78,7 +87,8 @@ export async function exportStudentAttendanceWorkbook(
       "Cohort",
       "Total Sessions",
       "Attended",
-      "Absent",
+      "Upcoming",
+      "Missed",
       "Attendance %"
     ],
 
@@ -89,7 +99,8 @@ export async function exportStudentAttendanceWorkbook(
       student?.cohort || "",
       report?.totalSessions || 0,
       report?.attended || 0,
-      report?.absent || 0,
+      report?.upcoming || 0,
+      report?.missed || report?.absent || 0,
       `${report?.percentage || 0}%`
     ]
 
@@ -107,7 +118,8 @@ export async function exportStudentAttendanceWorkbook(
       "Period",
       "Sessions",
       "Attended",
-      "Absent",
+      "Upcoming",
+      "Missed",
       "Attendance %"
     ],
 
@@ -116,11 +128,8 @@ export async function exportStudentAttendanceWorkbook(
       "Morning",
       report?.morning?.total || 0,
       report?.morning?.attended || 0,
-      (
-        (report?.morning?.total || 0)
-        -
-        (report?.morning?.attended || 0)
-      ),
+      report?.morning?.upcoming || 0,
+      report?.morning?.missed || 0,
       `${report?.morning?.percentage || 0}%`
     ],
 
@@ -130,11 +139,8 @@ export async function exportStudentAttendanceWorkbook(
       "Evening",
       report?.evening?.total || 0,
       report?.evening?.attended || 0,
-      (
-        (report?.evening?.total || 0)
-        -
-        (report?.evening?.attended || 0)
-      ),
+      report?.evening?.upcoming || 0,
+      report?.evening?.missed || 0,
       `${report?.evening?.percentage || 0}%`
     ]
 
@@ -154,7 +160,9 @@ export async function exportStudentAttendanceWorkbook(
       "Course",
       "Sessions Scheduled",
       "Attended",
-      "Absent",
+      "Upcoming",
+      "Missed",
+      "Completed",
       "Attendance %"
     ],
 
@@ -178,7 +186,13 @@ export async function exportStudentAttendanceWorkbook(
         course.attended || 0,
 
 
-        course.absent || 0,
+        course.upcoming || 0,
+
+
+        course.absent || course.missed || 0,
+
+
+        course.completed ? "Yes" : "No",
 
 
         `${course.percentage || 0}%`
@@ -209,7 +223,7 @@ export async function exportStudentAttendanceWorkbook(
   XLSX.utils.book_append_sheet(
     wb,
     XLSX.utils.aoa_to_sheet(periodRows),
-    "Morning Evening"
+    "Period Breakdown"
   );
 
 
