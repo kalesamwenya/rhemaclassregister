@@ -1,9 +1,11 @@
 import { useRouter } from "expo-router";
 import {
   AlertTriangle,
+  ArrowLeft,
   BookOpen,
   CalendarCheck,
   ChevronRight,
+  Signal,
   TrendingUp,
   Users
 } from "lucide-react-native";
@@ -15,9 +17,6 @@ import {
   TouchableOpacity,
   View
 } from "react-native";
-import {
-  ArrowLeft
-} from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Colors } from "../../constants/Theme";
 import { useAppContext } from "../../context/AppContext";
@@ -61,16 +60,19 @@ export default function AdminDashboard() {
       <ScrollView showsVerticalScrollIndicator={false}>
        <View style={styles.header}>
                <TouchableOpacity style={styles.back} onPress={() => router.back()}>
-                 <ArrowLeft size={22} color="#0f172a" />
+                 <ArrowLeft size={22} color={Colors.primary} />
                </TouchableOpacity>
                <View style={{ flex: 1 }}>
-                 <Text style={styles.title}>Admin Dashboard</Text>
+               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Signal size={22} color={Colors.primary} />
+                  <View>
+                    <Text style={styles.title}>Admin Dashboard</Text>
                  <Text style={styles.subtitle}>Command Center</Text>
+                  </View>
                </View>
              </View>
+             </View>
 
-
-       
 
         <View style={styles.summaryGrid}>
           <SummaryCard icon={Users} title="Students" value={String(studentList.length)} />

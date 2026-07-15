@@ -11,35 +11,99 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function CourseReport() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
-  const { schedule, students, attendanceLogs, courseEnrollments } = useAppContext();
+  const { schedule, students, attendanceLogs, courseEnrollments, sysConfig } = useAppContext();
 
   // Search and Pagination State
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 10;
 
-  const course = useMemo(() => schedule.find((s) => String(s.id) === String(id)), [id, schedule]);
+  const routeCourseId = useMemo(() => {
+    const value = Array.isArray(id) ? id[0] : id;
+    return String(value ?? "").trim();
+  }, [id]);
+
+  const course = useMemo(() => {
+    if (!Array.isArray(schedule) || !routeCourseId) return null;
+
+    return (
+      schedule.find((item: any) => {
+        const candidateIds = [item?.id, item?.course_id, item?.courseId, item?.courseID]
+          .map((value) => String(value ?? "").trim())
+          .filter(Boolean);
+        return candidateIds.includes(routeCourseId);
+      }) || null
+    );
+  }, [routeCourseId, schedule]);
+
   const courseSessions = useMemo(() => {
     if (!course) return [];
-    return course.sessions || getCourseSessions(schedule, String(id));
-  }, [course, schedule, id]);
+    const directSessions = Array.isArray(course.sessions) ? course.sessions : [];
+    if (directSessions.length > 0) return directSessions;
+    return getCourseSessions(schedule, String(course.id || routeCourseId));
+  }, [course, routeCourseId, schedule]);
 
   const report = useMemo(() => {
     if (!course) return [];
-    const enrolledIdsData = courseEnrollments ? courseEnrollments[String(id)] : undefined;
-    const enrolledIds = Array.isArray(enrolledIdsData) ? enrolledIdsData.map((studentId) => String(studentId)) : [];
 
-    const courseStudents = Object.entries(students as Record<string, any>)
-      .filter(([studentId]) => enrolledIds.includes(String(studentId)))
+    const candidateKeys = [
+      routeCourseId,
+      String(course?.id || ""),
+      String(course?.course_id || ""),
+      String(course?.courseId || ""),
+      String(course?.courseID || ""),
+    ].filter(Boolean);
+
+    const enrolledIds = candidateKeys.flatMap((key) => {
+      const list = courseEnrollments?.[key];
+      return Array.isArray(list) ? list.map((studentId) => String(studentId)) : [];
+    });
+
+    const fallbackRoster = [course?.enrollments, course?.roster, course?.studentIds, course?.students]
+      .flatMap((value) => {
+        if (Array.isArray(value)) return value.map((studentId) => String(studentId));
+        if (typeof value === "object" && value) {
+          return Object.keys(value as Record<string, unknown>).map((studentId) => String(studentId));
+        }
+        return [];
+      });
+
+    const resolvedEnrolledIds = enrolledIds.length > 0 ? enrolledIds : fallbackRoster;
+    const courseCohortId = String(course?.cohort ?? course?.cohort_id ?? course?.cohortId ?? "").trim();
+    const courseCohortLabel = String(
+      course?.cohortName || course?.cohort_name || sysConfig?.cohorts?.[courseCohortId] || courseCohortId || "",
+    ).trim().toLowerCase();
+
+    const studentsById = students as Record<string, any>;
+    const courseStudents = Object.entries(studentsById)
+      .filter(([studentId]) => {
+        const normalizedId = String(studentId);
+        if (resolvedEnrolledIds.length > 0 && !resolvedEnrolledIds.includes(normalizedId)) {
+          return false;
+        }
+
+        const student = studentsById[studentId] || {};
+        const studentCohortValues = [student?.cohort, student?.class, student?.cohortName, student?.cohort_name, student?.cohort_id, student?.cohortId, student?.class_id, student?.classId]
+          .map((value) => String(value ?? "").trim().toLowerCase())
+          .filter(Boolean);
+
+        if (!courseCohortLabel) return true;
+        return studentCohortValues.includes(courseCohortLabel) || studentCohortValues.includes(String(courseCohortId).trim().toLowerCase());
+      })
       .map(([studentId, student]) => ({ id: studentId, ...student }));
 
-    return calculateCourseAttendance(courseStudents, schedule, attendanceLogs, String(id));
-  }, [course, students, attendanceLogs, courseEnrollments, id, schedule]);
+    return calculateCourseAttendance(courseStudents, schedule, attendanceLogs, String(course.id || routeCourseId));
+  }, [attendanceLogs, course, courseEnrollments, routeCourseId, schedule, students, sysConfig?.cohorts]);
 
   // Logic for filtered and paginated data
   const filteredReport = useMemo(() => {
+    const query = String(searchQuery || "").trim().toLowerCase();
     return report
-      .filter((s) => s.name.toLowerCase().includes(searchQuery.toLowerCase()) || s.id.toLowerCase().includes(searchQuery.toLowerCase()))
+      .filter((s) => {
+        const studentName = String(s.name || "").toLowerCase();
+        const studentId = String(s.id || "").toLowerCase();
+        return studentName.includes(query) || studentId.includes(query);
+      })
       .sort((a, b) => b.percentage - a.percentage);
   }, [report, searchQuery]);
 
@@ -54,6 +118,8 @@ export default function CourseReport() {
 
   const average = report.length === 0 ? 0 : (report.reduce((a, b) => a + b.percentage, 0) / report.length).toFixed(1);
   const totalSessions = courseSessions.length;
+  const summaryStudentCount = report.length;
+  const summaryAverage = report.length === 0 ? "0.0" : ((report.reduce((a, b) => a + b.percentage, 0) / report.length).toFixed(1));
 
   const handleExport = async () => {
     if (!course) return;
@@ -69,7 +135,7 @@ export default function CourseReport() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.back} onPress={() => router.back()}>
-          <ArrowLeft size={22} color="#0f172a" />
+          <ArrowLeft size={22} color={Colors.primary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{course?.course || "Course Report"}</Text>
@@ -82,9 +148,9 @@ export default function CourseReport() {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.cards}>
-          <SummaryCard title="Students" value={String(report.length)} icon={Users} />
-          <SummaryCard title="Average" value={`${average}%`} icon={TrendingUp} />
-          <SummaryCard title="Sessions" value={String(report[0]?.totalSessions || 0)} icon={Clock} />
+          <SummaryCard title="Students" value={String(summaryStudentCount)} icon={Users} />
+          <SummaryCard title="Average" value={`${summaryAverage}%`} icon={TrendingUp} />
+          <SummaryCard title="Sessions" value={String(courseSessions.length)} icon={Clock} />
         </View>
 
         <Text style={styles.section}>Student Performance</Text>

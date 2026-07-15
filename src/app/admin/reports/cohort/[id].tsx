@@ -132,6 +132,18 @@ export default function CohortReport() {
     return filtered;
   }, [report?.students, searchQuery]);
 
+  const averageAttendancePercentage = useMemo(() => {
+    if (!report?.students?.length) {
+      return 0;
+    }
+
+    const average = report.students.reduce((sum: number, student: any) => {
+      return sum + Number(student.percentage || 0);
+    }, 0) / report.students.length;
+
+    return Number(average.toFixed(1));
+  }, [report?.students]);
+
   const averageMissedPercentage = useMemo(() => {
     if (!report?.students?.length) {
       return 0;
@@ -176,7 +188,7 @@ export default function CohortReport() {
       <ScrollView>
         <View style={styles.cards}>
           <Card icon={Users} title="Students" value={String(cohortStudents.length)} />
-          <Card icon={TrendingUp} title="Attendance %" value={`${report?.averageAttendance ?? 0}%`} />
+          <Card icon={TrendingUp} title="Attendance %" value={`${averageAttendancePercentage}%`} />
           <Card icon={TrendingUp} title="Missed %" value={`${averageMissedPercentage}%`} />
         </View>
 

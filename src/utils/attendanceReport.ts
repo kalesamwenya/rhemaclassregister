@@ -179,20 +179,20 @@ export function calculateStudentAttendance(
       eveningTotal += 1;
     }
 
-    const logExists = attendanceLogs.some((log) => {
+    const hasAttendanceLog = attendanceLogs.some((log) => {
       const logStudentId = String(getField(log, "student_id", "studentId")).trim();
       const logScheduleId = String(getField(log, "schedule_id", "scheduleId", "session_id", "sessionId")).trim();
       return logStudentId === String(studentId).trim() && logScheduleId === String(session.id).trim();
     });
 
-    if (logExists) {
+    if (hasAttendanceLog) {
       attended += 1;
       if (period === "morning") {
         morningPresent += 1;
       } else {
         eveningPresent += 1;
       }
-    } else {
+    } else if (status === "past") {
       missed += 1;
       if (period === "morning") {
         morningMissed += 1;

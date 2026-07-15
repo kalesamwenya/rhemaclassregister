@@ -67,7 +67,8 @@ const { id } = useLocalSearchParams();
 const {
  students,
  schedule,
- attendanceLogs
+ attendanceLogs,
+ sysConfig,
 
 }=useAppContext();
 
@@ -114,6 +115,64 @@ attendanceLogs
 
 
 
+const relevantSchedule = useMemo(() => {
+  if (!student) return [];
+
+  const cohortMap = sysConfig?.cohorts || {};
+  const buildAliases = (value: any) => {
+    const aliases = new Set<string>();
+    const raw = String(value ?? "").trim();
+    if (!raw) return aliases;
+
+    const normalized = raw.toLowerCase();
+    aliases.add(normalized);
+
+    const mappedLabel = cohortMap[raw] || cohortMap[normalized] || cohortMap[String(raw).toLowerCase()];
+    if (mappedLabel) {
+      aliases.add(String(mappedLabel).trim().toLowerCase());
+      aliases.add(String(raw).trim().toLowerCase());
+    }
+
+    Object.entries(cohortMap).forEach(([id, label]: [string, any]) => {
+      const labelText = String(label || "").trim().toLowerCase();
+      if (labelText === normalized || String(id).trim().toLowerCase() === normalized) {
+        aliases.add(labelText);
+        aliases.add(String(id).trim().toLowerCase());
+      }
+    });
+
+    return aliases;
+  };
+
+  const studentAliases = Array.from(
+    new Set<string>([
+      student.cohort,
+      student.class,
+      student.cohortName,
+      student.cohort_id,
+      student.cohortId,
+      student.class_id,
+      student.classId,
+    ].flatMap((value) => Array.from(buildAliases(value))))
+  );
+
+  return (Array.isArray(schedule) ? schedule : []).filter((item: any) => {
+    const courseAliases = Array.from(
+      new Set<string>([
+        item?.cohort,
+        item?.cohortName,
+        item?.cohort_name,
+        item?.class,
+        item?.className,
+        item?.courseCohort,
+        item?.courseCohortName,
+      ].flatMap((value) => Array.from(buildAliases(value))))
+    );
+
+    return studentAliases.some((alias) => courseAliases.includes(alias));
+  });
+}, [schedule, student, sysConfig?.cohorts]);
+
 const courseReports =
 
 useMemo(()=>{
@@ -123,7 +182,7 @@ return calculateStudentCourseAttendance(
 
 String(id),
 
-schedule,
+relevantSchedule,
 
 attendanceLogs
 
@@ -132,7 +191,7 @@ attendanceLogs
 
 },[
 id,
-schedule,
+relevantSchedule,
 attendanceLogs
 ]);
 
@@ -200,7 +259,7 @@ onPress={()=>router.back()}
 
 size={22}
 
-color="#0f172a"
+color={Colors.primary}
 
 />
 
@@ -449,11 +508,17 @@ color={Colors.primary}
 </View>
 
 
-
-<Text style={styles.coursePercentage}>
-{course.percentage}%
-</Text>
-
+<View style={styles.courseHeaderRight}>
+  {course.upcoming > 0 ? (
+    <View style={styles.upcomingBadge}>
+      <Calendar size={14} color="#0f766e" />
+      <Text style={styles.upcomingText}>{course.upcoming} upcoming</Text>
+    </View>
+  ) : null}
+  <Text style={styles.coursePercentage}>
+    {course.percentage}%
+  </Text>
+</View>
 
 
 </View>
@@ -752,6 +817,7 @@ flexDirection:"row",
 alignItems:"center",
 paddingHorizontal:20,
 paddingBottom:10,
+paddingTop:15,
 gap:15
 },
 
@@ -949,6 +1015,22 @@ completedText:{
 fontSize:11,
 fontWeight:"700",
 color:"#166534"
+},
+
+upcomingBadge:{
+flexDirection:"row",
+alignItems:"center",
+gap:6,
+backgroundColor:"#ecfeff",
+paddingHorizontal:10,
+paddingVertical:6,
+borderRadius:999
+},
+
+upcomingText:{
+fontSize:11,
+fontWeight:"700",
+color:"#0f766e"
 },
 
 coursePercentage:{
