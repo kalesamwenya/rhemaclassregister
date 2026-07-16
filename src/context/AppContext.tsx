@@ -180,11 +180,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         "rhema_payment_alerts",
       ];
       const results = await AsyncStorage.multiGet(keys);
+
       results.forEach(([key, value]) => {
         if (!value) return;
+
+        if (key === "rhema_admin_pwd") {
+          setAdminPassword(value);
+          return;
+        }
+
         try {
           const parsed = JSON.parse(value);
-          if (key === "rhema_admin_pwd") setAdminPassword(value);
           if (key === "rhema_students") setStudents(parsed);
           if (key === "rhema_schedule") setSchedule(parsed);
           if (key === "rhema_enrollments") setCourseEnrollments(parsed);
@@ -192,27 +198,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           if (key === "rhema_attendance_records") setAttendanceLogs(parsed);
           if (key === "rhema_payment_status") setPaymentStatus(parsed);
           if (key === "rhema_payment_alerts") setPaymentAlerts(parsed);
-        } catch (e) {}
+        } catch (e) {
+          console.warn(`Unable to hydrate cached value for ${key}`, e);
+        }
       });
 
-      // Load from API sequentially to reduce initial connection bursts
       try {
         await loadApiStudents();
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Initial students refresh failed; using cached data", e);
+      }
       try {
         await loadLogsFromApi();
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Initial logs refresh failed; using cached data", e);
+      }
       try {
         await loadScheduleFromApi();
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Initial schedule refresh failed; using cached data", e);
+      }
       try {
         await loadConfigFromApi();
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Initial config refresh failed; using cached data", e);
+      }
       try {
         await loadAlertsFromApi();
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Initial alerts refresh failed; using cached data", e);
+      }
 
-      // Ensure splash shows for at least 3500ms
       const elapsedTime = Date.now() - startTime;
       const remainingTime = Math.max(0, 3500 - elapsedTime);
 
@@ -222,9 +238,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     };
     load();
 
-    // LIVE NOTIFICATION POLLING: every 10 seconds
     const interval = setInterval(() => {
-      loadAlertsFromApi(true); // silent=true
+      loadAlertsFromApi(true);
     }, 10000);
 
     return () => clearInterval(interval);
@@ -233,81 +248,100 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const loadApiStudents = async () => {
     try {
       console.log("Checking API health...");
-      const health = await getApiHealth();
-      console.log("API health result:", health);
-      if (health?.success) {
+      let healthOk = false;
+      try {
+        const health = await getApiHealth();
+        console.log("API health result:", health);
+        healthOk = health?.success === true || health?.status === "online";
+      } catch (healthErr) {
+        console.warn("API health check unavailable, using cached data", healthErr);
+      }
+
+      const res = await getStudentsFromApi();
+      if (res?.success && Array.isArray(res.data)) {
+        const normalized: Record<string, any> = {};
+        const pStatus: Record<string, string> = {};
+        (res.data || []).forEach((s: any) => {
+          normalized[s.id] = s;
+          pStatus[s.id] = s.payment_status || "Pending";
+        });
+        setStudents(normalized);
+        setPaymentStatus(pStatus);
+        await AsyncStorage.setItem(
+          "rhema_students",
+          JSON.stringify(normalized),
+        );
+        await AsyncStorage.setItem(
+          "rhema_payment_status",
+          JSON.stringify(pStatus),
+        );
         setApiStatus("online");
-        const res = await getStudentsFromApi();
-        if (res?.success) {
-          const normalized: Record<string, any> = {};
-          const pStatus: Record<string, string> = {};
-          (res.data || []).forEach((s: any) => {
-            normalized[s.id] = s;
-            pStatus[s.id] = s.payment_status || "Pending";
-          });
-          setStudents(normalized);
-          setPaymentStatus(pStatus);
-          await AsyncStorage.setItem(
-            "rhema_students",
-            JSON.stringify(normalized),
-          );
-          await AsyncStorage.setItem(
-            "rhema_payment_status",
-            JSON.stringify(pStatus),
-          );
-        }
+      } else if (healthOk) {
+        setApiStatus("online");
       } else {
         setApiStatus("offline");
-        console.warn("API health check failed");
       }
     } catch (err: any) {
       setApiStatus("offline");
-      console.error("API health check error:", err.message);
+      console.error("API student refresh failed; keeping cached data", err.message);
     }
   };
 
   const loadLogsFromApi = async () => {
     try {
       const res = await getLogs();
-      if (res?.success) {
-        setAttendanceLogs(res.data || []);
+      if (res?.success && Array.isArray(res.data)) {
+        const nextLogs = res.data || [];
+        setAttendanceLogs(nextLogs);
         await AsyncStorage.setItem(
           "rhema_attendance_records",
-          JSON.stringify(res.data),
+          JSON.stringify(nextLogs),
         );
+        setApiStatus("online");
       }
-    } catch {}
+    } catch (err: any) {
+      console.warn("Logs refresh failed; using cached data", err.message);
+    }
   };
 
   const loadScheduleFromApi = async () => {
     try {
       const res = await getScheduleData();
-      if (res?.success) {
-        setSchedule(res.data.schedules || []);
-        setCourseEnrollments(res.data.enrollments || {});
+      if (res?.success && res.data) {
+        const nextSchedule = res.data.schedules || [];
+        const nextEnrollments = res.data.enrollments || {};
+        setSchedule(nextSchedule);
+        setCourseEnrollments(nextEnrollments);
         await AsyncStorage.setItem(
           "rhema_schedule",
-          JSON.stringify(res.data.schedules),
+          JSON.stringify(nextSchedule),
         );
         await AsyncStorage.setItem(
           "rhema_enrollments",
-          JSON.stringify(res.data.enrollments),
+          JSON.stringify(nextEnrollments),
         );
+        setApiStatus("online");
       }
-    } catch {}
+    } catch (err: any) {
+      console.warn("Schedule refresh failed; using cached data", err.message);
+    }
   };
 
   const loadConfigFromApi = async () => {
     try {
       const res = await getRemoteConfig();
-      if (res?.success) {
-        setSysConfig(res.data);
+      if (res?.success && res.data) {
+        const nextConfig = res.data;
+        setSysConfig(nextConfig);
         await AsyncStorage.setItem(
           "rhema_sys_config",
-          JSON.stringify(res.data),
+          JSON.stringify(nextConfig),
         );
+        setApiStatus("online");
       }
-    } catch {}
+    } catch (err: any) {
+      console.warn("Config refresh failed; using cached data", err.message);
+    }
   };
 
   const loadAlertsFromApi = async (isBackground = false) => {
@@ -325,7 +359,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
               (a: any) => !a.is_read && !prevUnreadIds.has(String(a.id)),
             );
 
-            // ADD THE ADMIN CHECK HERE
             if (newUnreads.length > 0 && Platform.OS !== "web" && isAdmin) {
               setActiveAlert(newUnreads[0]);
               setAlertModalVisible(true);
@@ -339,8 +372,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           "rhema_payment_alerts",
           JSON.stringify(newData),
         );
+        setApiStatus("online");
       }
-    } catch {}
+    } catch (err: any) {
+      console.warn("Alerts refresh failed; using cached data", err.message);
+    }
   };
 
   // Logic Helpers
@@ -468,7 +504,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         name: s.name,
         class: s.cohort,
         payment_status: nextPaymentStatus[String(s.id)] || "Pending",
-      }));
+      })) as any[];
 
       // Call the external service function
       await bulkCreateStudents(studentsWithPayment);
@@ -899,6 +935,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         paymentAlerts,
         sysConfig,
         paymentStatus,
+        colors,
         apiStatus,
         isLoading,
         adminPassword,
@@ -929,6 +966,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         isPaymentCurrent,
         getCurrentTerm,
         downloadBackup,
+        toggleTheme,
         loadAlertsFromApi,
         alertModalVisible,
         activeAlert,
